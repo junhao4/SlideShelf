@@ -1,0 +1,997 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SlideShelf — Page composition prototype</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #18201f;
+        --muted: #687370;
+        --paper: #f7f4ed;
+        --panel: #fffdfa;
+        --line: #d9d8d0;
+        --brand: #106b5b;
+        --brand-strong: #084b40;
+        --brand-soft: #dcefe9;
+        --danger: #a33d35;
+        --danger-soft: #fae8e5;
+        --shadow: 0 18px 45px rgba(30, 42, 39, 0.14);
+      }
+
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-width: 320px;
+        min-height: 100vh;
+        color: var(--ink);
+        background: var(--paper);
+        font: 15px/1.4 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      button, select, input { font: inherit; }
+      button { cursor: pointer; }
+      button:focus-visible, [tabindex]:focus-visible, select:focus-visible, input:focus-visible {
+        outline: 3px solid #76b9aa;
+        outline-offset: 2px;
+      }
+
+      .prototype-banner {
+        position: fixed;
+        z-index: 50;
+        top: 10px;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 6px 12px;
+        border: 1px solid #d4a84f;
+        border-radius: 999px;
+        background: #fff4cc;
+        color: #664d16;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: .05em;
+        box-shadow: 0 8px 24px rgba(81, 61, 17, .12);
+      }
+
+      .topbar {
+        height: 68px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 0 22px;
+        border-bottom: 1px solid var(--line);
+        background: rgba(255, 253, 250, .96);
+      }
+      .brand-mark {
+        width: 36px;
+        height: 36px;
+        display: grid;
+        place-items: center;
+        border-radius: 11px;
+        background: var(--brand);
+        color: white;
+        font-weight: 900;
+      }
+      .document-heading { min-width: 0; }
+      .document-heading strong, .document-heading span { display: block; }
+      .document-heading strong { font-size: 16px; }
+      .document-heading span { color: var(--muted); font-size: 12px; }
+      .topbar-spacer { flex: 1; }
+
+      .btn {
+        min-height: 42px;
+        padding: 9px 13px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--panel);
+        color: var(--ink);
+        font-weight: 700;
+      }
+      .btn:hover { border-color: #aab5b1; background: white; }
+      .btn.primary { border-color: var(--brand); background: var(--brand); color: white; }
+      .btn.primary:hover { background: var(--brand-strong); }
+      .btn.danger { border-color: #e5b3ad; color: var(--danger); background: var(--danger-soft); }
+      .btn.icon { min-width: 42px; padding-inline: 10px; }
+      .btn:disabled { cursor: not-allowed; opacity: .45; }
+      .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+      .page-thumb {
+        position: relative;
+        flex: 0 0 auto;
+        border: 2px solid transparent;
+        border-radius: 12px;
+        background: transparent;
+        color: inherit;
+        text-align: left;
+      }
+      .page-thumb.selected { border-color: var(--brand); background: var(--brand-soft); }
+      .page-thumb .sheet {
+        position: relative;
+        overflow: hidden;
+        aspect-ratio: 4 / 3;
+        border: 1px solid #c9cbc5;
+        border-radius: 6px;
+        background: white;
+        box-shadow: 0 4px 12px rgba(36, 45, 43, .09);
+      }
+      .page-thumb .sheet::before {
+        content: "";
+        position: absolute;
+        inset: 18% 14%;
+        background:
+          linear-gradient(var(--accent, #aacfc5), var(--accent, #aacfc5)) 0 0 / 52% 11% no-repeat,
+          linear-gradient(#dfe4e1, #dfe4e1) 0 29% / 100% 7% no-repeat,
+          linear-gradient(#dfe4e1, #dfe4e1) 0 48% / 77% 7% no-repeat,
+          linear-gradient(#dfe4e1, #dfe4e1) 0 67% / 88% 7% no-repeat;
+      }
+      .page-thumb.blank .sheet::before { display: none; }
+      .page-thumb .page-number {
+        position: absolute;
+        top: 6px;
+        left: 7px;
+        z-index: 2;
+        min-width: 22px;
+        padding: 2px 5px;
+        border-radius: 999px;
+        background: rgba(24, 32, 31, .78);
+        color: white;
+        text-align: center;
+        font-size: 10px;
+        font-weight: 800;
+      }
+      .page-thumb .annotation-dot {
+        position: absolute;
+        right: 7px;
+        bottom: 7px;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: #e58149;
+        box-shadow: 0 0 0 3px rgba(255,255,255,.88);
+      }
+      .page-thumb .thumb-label { padding: 7px 4px 3px; }
+      .page-thumb .thumb-label strong, .page-thumb .thumb-label span { display: block; }
+      .page-thumb .thumb-label strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+      .page-thumb .thumb-label span { color: var(--muted); font-size: 10px; }
+
+      .selection-count {
+        display: inline-flex;
+        align-items: center;
+        min-height: 34px;
+        padding: 5px 10px;
+        border-radius: 999px;
+        background: var(--brand-soft);
+        color: var(--brand-strong);
+        font-size: 12px;
+        font-weight: 800;
+      }
+      .hint { color: var(--muted); font-size: 12px; }
+
+      /* Variant A: focused canvas plus filmstrip. */
+      .variant-a { min-height: 100vh; display: grid; grid-template-rows: 68px 1fr 188px; }
+      .a-workspace { min-height: 0; display: grid; grid-template-columns: 250px 1fr; }
+      .a-sidebar { padding: 25px 18px; border-right: 1px solid var(--line); background: #f0eee7; }
+      .a-sidebar h2 { margin: 0 0 8px; font-size: 18px; }
+      .a-sidebar .btn { width: 100%; margin-top: 8px; text-align: left; }
+      .a-stage { min-width: 0; display: grid; place-items: center; padding: 34px; background: #dfe2de; }
+      .large-page {
+        position: relative;
+        width: min(820px, 88%);
+        aspect-ratio: 4 / 3;
+        overflow: hidden;
+        border-radius: 4px;
+        background: white;
+        box-shadow: var(--shadow);
+      }
+      .large-page::before {
+        content: "";
+        position: absolute;
+        inset: 12%;
+        background:
+          linear-gradient(var(--accent, #7fb4a8), var(--accent, #7fb4a8)) 0 0 / 49% 12% no-repeat,
+          linear-gradient(#e0e6e3, #e0e6e3) 0 30% / 92% 7% no-repeat,
+          linear-gradient(#e0e6e3, #e0e6e3) 0 48% / 75% 7% no-repeat,
+          radial-gradient(circle, #d7ebe6 0 50%, transparent 52%) 78% 72% / 18% 24% no-repeat;
+      }
+      .large-page.blank::before { display: none; }
+      .large-page .page-caption { position: absolute; right: 16px; bottom: 12px; color: #77817e; font-size: 12px; }
+      .a-filmstrip { padding: 15px 22px 62px; border-top: 1px solid var(--line); background: var(--panel); }
+      .filmstrip-head { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; }
+      .filmstrip { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 8px; }
+      .filmstrip .page-thumb { width: 112px; padding: 5px; }
+
+      /* Variant B: management board. */
+      .variant-b { min-height: 100vh; display: grid; grid-template-rows: 68px auto 1fr; }
+      .b-commandbar { display: flex; align-items: center; gap: 8px; padding: 12px 22px; border-bottom: 1px solid var(--line); background: #f0eee7; }
+      .b-main { min-height: 0; display: grid; grid-template-columns: 1fr 320px; }
+      .b-board { padding: 24px 24px 92px; overflow: auto; }
+      .b-board-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 18px; }
+      .b-board-head h2 { margin: 0; font-size: 24px; }
+      .page-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 18px; }
+      .page-grid .page-thumb { width: 100%; padding: 8px; }
+      .b-inspector { padding: 24px 18px 90px; border-left: 1px solid var(--line); background: var(--panel); }
+      .b-inspector h3 { margin: 0 0 5px; }
+      .b-inspector .btn { width: 100%; margin-top: 9px; text-align: left; }
+      .meta-list { margin: 18px 0; padding: 0; list-style: none; border-block: 1px solid var(--line); }
+      .meta-list li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; color: var(--muted); font-size: 12px; }
+      .meta-list strong { color: var(--ink); }
+
+      /* Variant C: slide-first canvas with compact, Goodnotes-inspired chrome. */
+      .variant-c { min-height: 100vh; display: grid; grid-template-rows: 50px 1fr; background: #c8cdca; }
+      .c-toolbar {
+        position: relative;
+        z-index: 8;
+        display: grid;
+        grid-template-columns: minmax(180px, 1fr) auto minmax(180px, 1fr);
+        align-items: center;
+        gap: 8px;
+        padding: 5px 10px;
+        border-bottom: 1px solid #d5d8d5;
+        background: rgba(255, 253, 250, .98);
+        box-shadow: 0 2px 9px rgba(26, 35, 33, .07);
+      }
+      .c-toolbar-section { min-width: 0; display: flex; align-items: center; gap: 4px; }
+      .c-toolbar-section.end { justify-content: flex-end; }
+      .c-document-title { min-width: 0; margin-left: 4px; }
+      .c-document-title strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+      .c-document-title span { display: block; color: var(--muted); font-size: 9px; }
+      .c-icon-btn {
+        width: 36px;
+        height: 36px;
+        flex: 0 0 auto;
+        display: grid;
+        place-items: center;
+        padding: 0;
+        border: 1px solid transparent;
+        border-radius: 9px;
+        background: transparent;
+        color: #394440;
+        font-size: 17px;
+        font-weight: 750;
+      }
+      .c-icon-btn:hover { background: #edf0ee; }
+      .c-icon-btn.active { border-color: #9bc8bd; background: var(--brand-soft); color: var(--brand-strong); }
+      .c-icon-btn:disabled { cursor: not-allowed; opacity: .35; }
+      .c-toolstrip { display: flex; gap: 2px; padding: 2px; border: 1px solid #dfe2df; border-radius: 11px; background: #f3f5f3; }
+      .c-toolstrip .c-icon-btn { width: 34px; height: 32px; border-radius: 8px; font-size: 15px; }
+      .c-stage { position: relative; min-height: 0; padding: 0 0 52px; overflow: hidden; }
+      .c-page-flow {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        gap: 18px;
+        overflow: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: thin;
+      }
+      .c-page-flow.vertical {
+        flex-direction: column;
+        align-items: center;
+        padding: 12px 14px 36px;
+        scroll-snap-type: y proximity;
+        touch-action: pan-y pinch-zoom;
+      }
+      .c-page-flow.horizontal {
+        flex-direction: row;
+        align-items: center;
+        padding: 10px max(14px, calc((100vw - min(calc(100vw - 32px), calc((100vh - 116px) * 1.3333))) / 2));
+        scroll-snap-type: x mandatory;
+        touch-action: pan-x pinch-zoom;
+      }
+      .c-page-stack {
+        position: relative;
+        flex: 0 0 auto;
+        width: min(calc(100vw - 32px), calc((100vh - 116px) * 1.3333));
+        aspect-ratio: 4 / 3;
+        scroll-snap-align: center;
+        scroll-snap-stop: always;
+      }
+      .c-page-stack .large-page { z-index: 2; width: 100%; height: 100%; box-shadow: 0 12px 32px rgba(25, 34, 32, .18); }
+      .c-page-stack.current .large-page { outline: 2px solid rgba(16, 107, 91, .42); outline-offset: 3px; }
+      .c-page-index {
+        position: absolute;
+        z-index: 3;
+        right: 10px;
+        bottom: 9px;
+        padding: 3px 7px;
+        border-radius: 999px;
+        background: rgba(24, 32, 31, .72);
+        color: white;
+        font-size: 9px;
+        font-weight: 800;
+      }
+      .c-current-page {
+        position: absolute;
+        z-index: 6;
+        right: 12px;
+        bottom: 60px;
+        padding: 5px 9px;
+        border-radius: 999px;
+        background: rgba(24, 32, 31, .78);
+        color: white;
+        font-size: 10px;
+        font-weight: 800;
+        pointer-events: none;
+      }
+      .c-sidebar {
+        position: absolute;
+        z-index: 7;
+        top: 8px;
+        left: 8px;
+        bottom: 52px;
+        width: min(230px, 74vw);
+        padding: 12px 10px;
+        overflow-y: auto;
+        border: 1px solid rgba(255,255,255,.65);
+        border-radius: 14px;
+        background: rgba(250, 250, 247, .97);
+        box-shadow: 0 18px 50px rgba(22, 31, 29, .25);
+        backdrop-filter: blur(16px);
+      }
+      .c-sidebar-head { display: flex; align-items: center; gap: 8px; margin: 0 2px 10px; }
+      .c-sidebar-head strong { font-size: 13px; }
+      .c-sidebar-pages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .c-sidebar .page-thumb { width: 100%; padding: 4px; }
+      .c-sidebar .thumb-label { padding-top: 4px; }
+      .c-sidebar .thumb-label strong { font-size: 10px; }
+      .c-sidebar .thumb-label span { display: none; }
+      .c-more-menu {
+        position: fixed;
+        z-index: 12;
+        top: 47px;
+        right: 8px;
+        width: 238px;
+        padding: 7px;
+        border: 1px solid var(--line);
+        border-radius: 13px;
+        background: rgba(255, 253, 250, .99);
+        box-shadow: 0 20px 55px rgba(20, 29, 27, .23);
+      }
+      .c-menu-label { padding: 7px 9px 5px; color: var(--muted); font-size: 10px; font-weight: 850; letter-spacing: .06em; text-transform: uppercase; }
+      .c-menu-item {
+        width: 100%;
+        min-height: 38px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 7px 9px;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--ink);
+        text-align: left;
+        font-size: 12px;
+      }
+      .c-menu-item:hover { background: #eef1ef; }
+      .c-menu-item span:first-child { width: 20px; color: var(--muted); text-align: center; font-size: 15px; }
+      .c-menu-item.danger { color: var(--danger); }
+      .c-menu-item:disabled { cursor: not-allowed; opacity: .4; }
+      .prototype-banner.compact { top: auto; left: 12px; bottom: 58px; transform: none; padding: 4px 8px; font-size: 9px; }
+
+      .switcher {
+        position: fixed;
+        z-index: 100;
+        left: 50%;
+        bottom: 10px;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 6px;
+        border: 1px solid rgba(255,255,255,.25);
+        border-radius: 999px;
+        background: #18201f;
+        color: white;
+        box-shadow: 0 12px 35px rgba(0,0,0,.28);
+      }
+      .switcher button {
+        width: 38px;
+        height: 38px;
+        border: 0;
+        border-radius: 50%;
+        background: #303a38;
+        color: white;
+        font-size: 20px;
+      }
+      .switcher button:hover { background: #465450; }
+      .switcher-label { min-width: 190px; padding: 0 10px; text-align: center; font-size: 12px; font-weight: 800; }
+
+      .toast {
+        position: fixed;
+        z-index: 90;
+        top: 82px;
+        right: 16px;
+        max-width: 350px;
+        padding: 12px 15px;
+        border-radius: 12px;
+        background: #18201f;
+        color: white;
+        box-shadow: var(--shadow);
+      }
+      .toast button { margin-left: 12px; border: 0; background: transparent; color: #a8e1d5; font-weight: 800; }
+
+      .modal-backdrop {
+        position: fixed;
+        z-index: 110;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        padding: 22px;
+        background: rgba(15, 22, 20, .54);
+      }
+      .modal {
+        width: min(520px, 100%);
+        padding: 22px;
+        border-radius: 18px;
+        background: var(--panel);
+        box-shadow: 0 28px 80px rgba(0,0,0,.33);
+      }
+      .modal h2 { margin: 0 0 7px; }
+      .modal p { margin: 0 0 18px; color: var(--muted); }
+      .field { display: grid; gap: 6px; margin: 13px 0; }
+      .field label { font-size: 12px; font-weight: 800; }
+      .field select, .field input { width: 100%; min-height: 44px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; background: white; }
+      .modal-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 20px; }
+
+      .state-panel {
+        position: fixed;
+        z-index: 105;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: min(430px, 92vw);
+        padding: 22px 18px 80px;
+        overflow: auto;
+        border-left: 1px solid var(--line);
+        background: #111817;
+        color: #d9eee8;
+        box-shadow: -18px 0 50px rgba(0,0,0,.25);
+      }
+      .state-panel h2 { margin-top: 0; color: white; }
+      .state-panel pre { white-space: pre-wrap; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .state-panel .btn { position: sticky; top: 0; float: right; }
+
+      @media (max-width: 760px) {
+        .topbar { padding-inline: 12px; }
+        .topbar .hint, .topbar .desktop-only { display: none; }
+        .a-workspace { grid-template-columns: 1fr; }
+        .a-sidebar { display: none; }
+        .a-stage { padding: 20px 10px; }
+        .a-filmstrip { padding-inline: 12px; }
+        .b-commandbar { overflow-x: auto; padding-inline: 12px; }
+        .b-main { grid-template-columns: 1fr; }
+        .b-inspector { display: none; }
+        .b-board { padding: 18px 12px 92px; }
+        .page-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+        .c-toolbar { grid-template-columns: minmax(110px, 1fr) auto minmax(86px, 1fr); padding-inline: 5px; }
+        .c-document-title span { display: none; }
+        .c-toolbar-section.end .c-icon-btn[data-action="show-state"], .c-toolbar-section.end .c-icon-btn[data-action="undo"], .c-toolbar-section.end .c-icon-btn[data-action="redo"] { display: none; }
+        .c-stage { padding-inline: 7px; }
+        .c-page-stack { width: min(calc(100vw - 14px), calc((100vh - 112px) * 1.3333)); }
+        .switcher-label { min-width: 150px; }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Three variants of Page composition, switchable via ?variant=, on a standalone prototype page. -->
+    <div id="app"></div>
+    <script>
+      const variants = {
+        A: "Canvas + filmstrip",
+        B: "Page management board",
+        C: "Slide-first compact toolbar",
+      };
+
+      const seedPages = [
+        { id: "page-01", title: "Course overview", source: "week-01.pdf · p1", blank: false, annotations: 2, accent: "#76afa3" },
+        { id: "page-02", title: "Learning goals", source: "week-01.pdf · p2", blank: false, annotations: 0, accent: "#d6a65d" },
+        { id: "page-03", title: "Blank notes", source: "Blank Page · 10 × 7.5 in", blank: true, annotations: 4, accent: "#9fa8ca" },
+        { id: "page-04", title: "System model", source: "week-01.pdf · p3", blank: false, annotations: 7, accent: "#bd7d72" },
+        { id: "page-05", title: "Worked example", source: "examples.pdf · p8", blank: false, annotations: 1, accent: "#8eaa67" },
+        { id: "page-06", title: "Summary", source: "week-01.pdf · p4", blank: false, annotations: 0, accent: "#8b92bd" },
+      ];
+
+      const state = {
+        document: { id: "doc-architecture", title: "CS2103 — Architecture", folder: "Semester 1", revision: 18 },
+        pages: structuredClone(seedPages),
+        selectedIds: ["page-03"],
+        activeId: "page-03",
+        trash: [],
+        undo: [],
+        redo: [],
+        modal: null,
+        toast: "",
+        showState: false,
+        cSidebarOpen: false,
+        cMoreOpen: false,
+        activeTool: "pen",
+        scrollDirection: "vertical",
+        sequence: 20,
+      };
+
+      const app = document.querySelector("#app");
+      const currentVariant = () => {
+        const value = new URLSearchParams(location.search).get("variant")?.toUpperCase();
+        return variants[value] ? value : "A";
+      };
+      const selectedPages = () => state.pages.filter((page) => state.selectedIds.includes(page.id));
+      const activePage = () => state.pages.find((page) => page.id === state.activeId) ?? state.pages[0];
+      const escapeHtml = (value) => String(value).replace(/[&<>'"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[char]);
+
+      function snapshot(label) {
+        state.undo.push({
+          label,
+          pages: structuredClone(state.pages),
+          selectedIds: [...state.selectedIds],
+          activeId: state.activeId,
+          trash: structuredClone(state.trash),
+        });
+        state.redo = [];
+      }
+
+      function restoreSnapshot(entry, destination, label) {
+        destination.push({
+          label,
+          pages: structuredClone(state.pages),
+          selectedIds: [...state.selectedIds],
+          activeId: state.activeId,
+          trash: structuredClone(state.trash),
+        });
+        state.pages = structuredClone(entry.pages);
+        state.selectedIds = [...entry.selectedIds];
+        state.activeId = entry.activeId;
+        state.trash = structuredClone(entry.trash);
+        state.toast = label;
+        render();
+      }
+
+      function undo() {
+        const entry = state.undo.pop();
+        if (entry) restoreSnapshot(entry, state.redo, `Undid: ${entry.label}`);
+      }
+
+      function redo() {
+        const entry = state.redo.pop();
+        if (entry) restoreSnapshot(entry, state.undo, `Redid: ${entry.label}`);
+      }
+
+      function selectPage(id, additive = false) {
+        if (additive) {
+          state.selectedIds = state.selectedIds.includes(id)
+            ? state.selectedIds.filter((selectedId) => selectedId !== id)
+            : [...state.selectedIds, id];
+        } else {
+          state.selectedIds = [id];
+        }
+        state.activeId = id;
+        render();
+        if (currentVariant() === "C" && !additive) {
+          requestAnimationFrame(() => app.querySelector(`[data-slide-id="${id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" }));
+        }
+      }
+
+      function insertBlank() {
+        snapshot("Insert Blank Page");
+        const anchorIndex = Math.max(0, state.pages.findIndex((page) => page.id === state.activeId));
+        const id = `blank-${++state.sequence}`;
+        const page = { id, title: "Blank notes", source: "Blank Page · matches preceding Page", blank: true, annotations: 0, accent: "#a7b9b4" };
+        state.pages.splice(state.pages.length ? anchorIndex + 1 : 0, 0, page);
+        state.selectedIds = [id];
+        state.activeId = id;
+        state.toast = "Blank Page inserted after the active Page";
+        render();
+      }
+
+      function duplicateSelected() {
+        const originals = selectedPages();
+        if (!originals.length) return;
+        snapshot(`Duplicate ${originals.length} Page${originals.length === 1 ? "" : "s"}`);
+        const newIds = [];
+        originals.forEach((original) => {
+          const sourceIndex = state.pages.findIndex((page) => page.id === original.id);
+          const id = `copy-${++state.sequence}`;
+          const copy = { ...structuredClone(original), id, title: `${original.title} copy`, source: `${original.source} · independent copy` };
+          state.pages.splice(sourceIndex + 1, 0, copy);
+          newIds.push(id);
+        });
+        state.selectedIds = newIds;
+        state.activeId = newIds[0];
+        state.toast = `${newIds.length} independent Page copy created`;
+        render();
+      }
+
+      function moveSelected(direction) {
+        const selected = new Set(state.selectedIds);
+        if (!selected.size) return;
+        snapshot(`Move selected Pages ${direction}`);
+        if (direction === "earlier") {
+          for (let index = 1; index < state.pages.length; index += 1) {
+            if (selected.has(state.pages[index].id) && !selected.has(state.pages[index - 1].id)) {
+              [state.pages[index - 1], state.pages[index]] = [state.pages[index], state.pages[index - 1]];
+            }
+          }
+        } else {
+          for (let index = state.pages.length - 2; index >= 0; index -= 1) {
+            if (selected.has(state.pages[index].id) && !selected.has(state.pages[index + 1].id)) {
+              [state.pages[index], state.pages[index + 1]] = [state.pages[index + 1], state.pages[index]];
+            }
+          }
+        }
+        state.toast = `Selected Pages moved ${direction}`;
+        render();
+      }
+
+      function confirmDelete() {
+        const pages = selectedPages();
+        if (!pages.length) return;
+        snapshot(`Move ${pages.length} Page${pages.length === 1 ? "" : "s"} to Trash`);
+        state.trash.push(...pages.map((page) => ({ ...structuredClone(page), formerIndex: state.pages.findIndex((candidate) => candidate.id === page.id) })));
+        const removedIds = new Set(pages.map((page) => page.id));
+        state.pages = state.pages.filter((page) => !removedIds.has(page.id));
+        state.activeId = state.pages[0]?.id ?? null;
+        state.selectedIds = state.activeId ? [state.activeId] : [];
+        state.modal = null;
+        state.toast = `${pages.length} Page${pages.length === 1 ? "" : "s"} moved to 30-day Trash`;
+        render();
+      }
+
+      function replacePage() {
+        const oldPage = selectedPages()[0];
+        if (!oldPage || state.selectedIds.length !== 1) return;
+        snapshot("Replace Page");
+        const index = state.pages.findIndex((page) => page.id === oldPage.id);
+        state.trash.push({ ...structuredClone(oldPage), formerIndex: index });
+        const id = `replacement-${++state.sequence}`;
+        state.pages[index] = { id, title: "Replacement Page", source: "replacement.pdf · p1", blank: false, annotations: 0, accent: "#687fb1" };
+        state.selectedIds = [id];
+        state.activeId = id;
+        state.modal = null;
+        state.toast = "New Page identity created; old Page and Annotations moved to Trash";
+        render();
+      }
+
+      function completeTransfer(kind) {
+        const pages = selectedPages();
+        if (!pages.length) return;
+        snapshot(`${kind} ${pages.length} Page${pages.length === 1 ? "" : "s"}`);
+        const target = document.querySelector("#target-document")?.value ?? "CS2103 — Tutorials";
+        if (kind === "Move") {
+          const movedIds = new Set(pages.map((page) => page.id));
+          state.pages = state.pages.filter((page) => !movedIds.has(page.id));
+          state.activeId = state.pages[0]?.id ?? null;
+          state.selectedIds = state.activeId ? [state.activeId] : [];
+          state.toast = `${pages.length} Page ID${pages.length === 1 ? "" : "s"} preserved and moved to ${target}`;
+        } else {
+          state.toast = `${pages.length} independent Page cop${pages.length === 1 ? "y" : "ies"} created in ${target}`;
+        }
+        state.modal = null;
+        render();
+      }
+
+      function completeSplit() {
+        const pages = selectedPages();
+        if (!pages.length || pages.length === state.pages.length) return;
+        snapshot(`Split ${pages.length} selected Pages`);
+        const title = document.querySelector("#split-title")?.value.trim() || `${state.document.title} — Split`;
+        const ids = new Set(pages.map((page) => page.id));
+        state.pages = state.pages.filter((page) => !ids.has(page.id));
+        state.activeId = state.pages[0]?.id ?? null;
+        state.selectedIds = state.activeId ? [state.activeId] : [];
+        state.modal = null;
+        state.toast = `${pages.length} Page IDs preserved in new Document “${title}”`;
+        render();
+      }
+
+      function completeMerge() {
+        snapshot("Merge another Document");
+        const insertion = Number(document.querySelector("#merge-position")?.value ?? state.pages.length);
+        const imported = [
+          { id: `moved-${++state.sequence}`, title: "Tutorial brief", source: "tutorial.pdf · p1", blank: false, annotations: 3, accent: "#b17a9a" },
+          { id: `moved-${++state.sequence}`, title: "Tutorial notes", source: "Blank Page · 10 × 7.5 in", blank: true, annotations: 5, accent: "#9f9f9f" },
+        ];
+        state.pages.splice(insertion, 0, ...imported);
+        state.selectedIds = imported.map((page) => page.id);
+        state.activeId = imported[0].id;
+        state.modal = null;
+        state.toast = "2 existing Page IDs moved from “CS2103 — Tutorial 1”; source Document moved to Trash";
+        render();
+      }
+
+      function openModal(type) {
+        state.modal = type;
+        state.cMoreOpen = false;
+        render();
+      }
+
+      function switchVariant(direction) {
+        const keys = Object.keys(variants);
+        const index = keys.indexOf(currentVariant());
+        const next = keys[(index + direction + keys.length) % keys.length];
+        const params = new URLSearchParams(location.search);
+        params.set("variant", next);
+        history.replaceState(null, "", `${location.pathname}?${params}`);
+        state.toast = `Variant ${next}: ${variants[next]}`;
+        render();
+      }
+
+      function pageThumb(page, index, className = "") {
+        const selected = state.selectedIds.includes(page.id);
+        return `
+          <button class="page-thumb ${page.blank ? "blank" : ""} ${selected ? "selected" : ""} ${className}" style="--accent:${page.accent}" data-page-id="${page.id}" aria-pressed="${selected}">
+            <div class="sheet">
+              <span class="page-number">${index + 1}</span>
+              ${page.annotations ? `<span class="annotation-dot" title="${page.annotations} Annotations"></span>` : ""}
+            </div>
+            <div class="thumb-label"><strong>${escapeHtml(page.title)}</strong><span>${escapeHtml(page.source)}</span></div>
+          </button>`;
+      }
+
+      function topbar(extra = "") {
+        return `
+          <header class="topbar">
+            <div class="brand-mark">S</div>
+            <div class="document-heading"><strong>${escapeHtml(state.document.title)}</strong><span>${state.pages.length} Pages · ${escapeHtml(state.document.folder)}</span></div>
+            <div class="topbar-spacer"></div>
+            <span class="hint">Prototype state is in memory only</span>
+            <button class="btn icon" data-action="undo" ${state.undo.length ? "" : "disabled"} title="Undo">↶</button>
+            <button class="btn icon" data-action="redo" ${state.redo.length ? "" : "disabled"} title="Redo">↷</button>
+            <button class="btn" data-action="show-state">State</button>
+            ${extra}
+          </header>`;
+      }
+
+      function emptyState() {
+        return `<div style="text-align:center;max-width:430px"><h2>This Document is empty</h2><p class="hint">An empty Document is valid. Add a plain-white Blank Page or import a PDF to begin.</p><div class="btn-row" style="justify-content:center"><button class="btn primary" data-action="blank">Add Blank Page</button><button class="btn" data-action="merge">Import PDF</button></div></div>`;
+      }
+
+      function VariantA() {
+        const active = activePage();
+        return `
+          <main class="variant-a">
+            ${topbar()}
+            <section class="a-workspace">
+              <aside class="a-sidebar">
+                <h2>${selectedPages().length === 1 ? "Page actions" : `${selectedPages().length} Pages selected`}</h2>
+                <p class="hint">Tap a thumbnail to select. Hold Shift or Ctrl/⌘ to select more.</p>
+                <button class="btn" data-action="blank">＋ Insert Blank Page</button>
+                <button class="btn" data-action="duplicate">⧉ Duplicate</button>
+                <button class="btn" data-action="transfer">↗ Move or copy…</button>
+                <button class="btn" data-action="replace" ${state.selectedIds.length === 1 ? "" : "disabled"}>⇄ Replace…</button>
+                <button class="btn" data-action="split" ${state.selectedIds.length && state.selectedIds.length < state.pages.length ? "" : "disabled"}>⌁ Split into Document…</button>
+                <button class="btn" data-action="merge">⇥ Merge Document here…</button>
+                <button class="btn danger" data-action="delete" ${state.selectedIds.length ? "" : "disabled"}>⌫ Move to Trash…</button>
+              </aside>
+              <div class="a-stage">${active ? `<div class="large-page ${active.blank ? "blank" : ""}" style="--accent:${active.accent}"><span class="page-caption">${escapeHtml(active.title)} · ${escapeHtml(active.id)}</span></div>` : emptyState()}</div>
+            </section>
+            <section class="a-filmstrip">
+              <div class="filmstrip-head"><strong>Pages</strong><span class="selection-count">${state.selectedIds.length} selected</span><div class="topbar-spacer"></div><button class="btn icon" data-action="earlier">←</button><button class="btn icon" data-action="later">→</button></div>
+              <div class="filmstrip">${state.pages.map((page, index) => pageThumb(page, index)).join("")}</div>
+            </section>
+          </main>`;
+      }
+
+      function VariantB() {
+        const selected = selectedPages();
+        const focus = selected[0];
+        return `
+          <main class="variant-b">
+            ${topbar(`<span class="selection-count">${selected.length} selected</span>`)}
+            <nav class="b-commandbar" aria-label="Page commands">
+              <button class="btn primary" data-action="blank">＋ Blank Page</button>
+              <button class="btn" data-action="duplicate">Duplicate</button>
+              <button class="btn" data-action="transfer">Move / copy</button>
+              <button class="btn" data-action="split">Split</button>
+              <button class="btn" data-action="merge">Merge</button>
+              <button class="btn danger" data-action="delete">Trash</button>
+              <div class="topbar-spacer"></div>
+              <button class="btn icon" data-action="earlier">←</button><button class="btn icon" data-action="later">→</button>
+            </nav>
+            <section class="b-main">
+              <div class="b-board">
+                <div class="b-board-head"><h2>All Pages</h2><span class="hint">Overview mode for structural editing</span></div>
+                ${state.pages.length ? `<div class="page-grid">${state.pages.map((page, index) => pageThumb(page, index)).join("")}</div>` : emptyState()}
+              </div>
+              <aside class="b-inspector">
+                <h3>${selected.length === 1 ? escapeHtml(focus.title) : `${selected.length} Pages`}</h3>
+                <p class="hint">${selected.length === 1 ? escapeHtml(focus.source) : "Actions apply atomically to the selection."}</p>
+                <ul class="meta-list">
+                  <li><span>Identity</span><strong>${selected.length === 1 ? escapeHtml(focus.id) : "Mixed"}</strong></li>
+                  <li><span>Annotations</span><strong>${selected.reduce((total, page) => total + page.annotations, 0)}</strong></li>
+                  <li><span>Recovery</span><strong>30-day Trash</strong></li>
+                </ul>
+                <button class="btn" data-action="duplicate">⧉ Create independent copy</button>
+                <button class="btn" data-action="transfer">↗ Move or copy to Document…</button>
+                <button class="btn" data-action="replace" ${selected.length === 1 ? "" : "disabled"}>⇄ Replace with imported Page…</button>
+                <button class="btn danger" data-action="delete">⌫ Move selection to Trash…</button>
+              </aside>
+            </section>
+          </main>`;
+      }
+
+      function VariantC() {
+        const activeIndex = Math.max(0, state.pages.findIndex((page) => page.id === state.activeId));
+        return `
+          <main class="variant-c">
+            <header class="c-toolbar">
+              <div class="c-toolbar-section">
+                <button class="c-icon-btn" data-action="library" aria-label="Back to Library" title="Library">‹</button>
+                <button class="c-icon-btn ${state.cSidebarOpen ? "active" : ""}" data-action="toggle-sidebar" aria-label="Toggle Page sidebar" title="Pages">▦</button>
+                <div class="c-document-title"><strong>${escapeHtml(state.document.title)}</strong><span>${state.pages.length} Pages · ${escapeHtml(state.document.folder)}</span></div>
+              </div>
+              <div class="c-toolstrip" aria-label="Annotation tools">
+                <button class="c-icon-btn ${state.activeTool === "pen" ? "active" : ""}" data-tool="pen" aria-label="Pen" title="Pen">✎</button>
+                <button class="c-icon-btn ${state.activeTool === "highlighter" ? "active" : ""}" data-tool="highlighter" aria-label="Highlighter" title="Highlighter">▰</button>
+                <button class="c-icon-btn ${state.activeTool === "eraser" ? "active" : ""}" data-tool="eraser" aria-label="Eraser" title="Eraser">◇</button>
+              </div>
+              <div class="c-toolbar-section end">
+                <button class="c-icon-btn" data-action="undo" ${state.undo.length ? "" : "disabled"} aria-label="Undo" title="Undo">↶</button>
+                <button class="c-icon-btn" data-action="redo" ${state.redo.length ? "" : "disabled"} aria-label="Redo" title="Redo">↷</button>
+                <button class="c-icon-btn" data-action="blank" aria-label="Add Blank Page" title="Add Blank Page">＋</button>
+                <button class="c-icon-btn" data-action="change-scroll-direction" aria-label="Change Page scrolling direction" title="${state.scrollDirection === "vertical" ? "Top to bottom" : "Left to right"}">${state.scrollDirection === "vertical" ? "↕" : "↔"}</button>
+                <button class="c-icon-btn" data-action="show-state" aria-label="Show prototype state" title="State">⌘</button>
+                <button class="c-icon-btn ${state.cMoreOpen ? "active" : ""}" data-action="toggle-more" aria-label="More Page actions" title="More">•••</button>
+              </div>
+            </header>
+            <section class="c-stage">
+              ${state.pages.length ? `
+                ${state.cSidebarOpen ? `<nav class="c-sidebar" aria-label="Pages"><div class="c-sidebar-head"><strong>Pages</strong><span class="selection-count">${state.selectedIds.length} selected</span></div><div class="c-sidebar-pages">${state.pages.map((page, index) => pageThumb(page, index)).join("")}</div></nav>` : ""}
+                <div class="c-page-flow ${state.scrollDirection}" aria-label="${state.scrollDirection === "vertical" ? "Top-to-bottom Page scrolling" : "Left-to-right Page swiping"}">
+                  ${state.pages.map((page, index) => `<article class="c-page-stack ${page.id === state.activeId ? "current" : ""}" data-slide-id="${page.id}"><div class="large-page ${page.blank ? "blank" : ""}" style="--accent:${page.accent}"><span class="page-caption">${escapeHtml(page.title)} · ${escapeHtml(page.id)}</span><span class="c-page-index">${index + 1}</span></div></article>`).join("")}
+                </div>
+                <span class="c-current-page" data-current-page>${activeIndex + 1} / ${state.pages.length} · ${state.scrollDirection === "vertical" ? "Top to bottom" : "Left to right"}</span>` : emptyState()}
+            </section>
+            ${state.cMoreOpen ? `
+              <div class="c-more-menu">
+                <div class="c-menu-label">Current selection · ${state.selectedIds.length}</div>
+                <button class="c-menu-item" data-action="duplicate"><span>⧉</span>Duplicate Page</button>
+                <button class="c-menu-item" data-action="transfer"><span>↗</span>Move or copy…</button>
+                <button class="c-menu-item" data-action="earlier"><span>←</span>Move earlier</button>
+                <button class="c-menu-item" data-action="later"><span>→</span>Move later</button>
+                <button class="c-menu-item" data-action="change-scroll-direction"><span>${state.scrollDirection === "vertical" ? "↕" : "↔"}</span>Scrolling: ${state.scrollDirection === "vertical" ? "Top to bottom" : "Left to right"}</button>
+                <button class="c-menu-item" data-action="replace" ${state.selectedIds.length === 1 ? "" : "disabled"}><span>⇄</span>Replace Page…</button>
+                <button class="c-menu-item" data-action="split" ${state.selectedIds.length && state.selectedIds.length < state.pages.length ? "" : "disabled"}><span>⌁</span>Split into Document…</button>
+                <button class="c-menu-item" data-action="merge"><span>⇥</span>Merge Document here…</button>
+                <button class="c-menu-item danger" data-action="delete"><span>⌫</span>Move to Trash…</button>
+              </div>` : ""}
+          </main>`;
+      }
+
+      function modal() {
+        const count = selectedPages().length;
+        if (!state.modal) return "";
+        const shells = {
+          delete: `<h2>Move ${count} Page${count === 1 ? "" : "s"} to Trash?</h2><p>The Page${count === 1 ? "" : "s"} and owned Annotations remain recoverable for 30 days. This is one undoable action in the current Editor Session.</p><div class="modal-actions"><button class="btn" data-action="cancel">Cancel</button><button class="btn danger" data-action="confirm-delete">Move to Trash</button></div>`,
+          replace: `<h2>Replace this Page?</h2><p>Replacement creates a new Page identity. The current Page and its Annotations move to Trash; Annotations do not transfer.</p><div class="field"><label>Replacement source</label><select><option>replacement.pdf — Page 1</option><option>Insert a new Blank Page</option></select></div><div class="modal-actions"><button class="btn" data-action="cancel">Cancel</button><button class="btn primary" data-action="confirm-replace">Replace Page</button></div>`,
+          transfer: `<h2>Move or copy ${count} Page${count === 1 ? "" : "s"}</h2><p>Move preserves Page and Annotation identities. Copy creates independent Page and Annotation identities.</p><div class="field"><label>Target Document</label><select id="target-document"><option>CS2103 — Tutorials</option><option>CS2103 — Revision</option><option>Inbox</option></select></div><div class="field"><label>Insert</label><select><option>At the end</option><option>At the beginning</option><option>After selected Page</option></select></div><div class="modal-actions"><button class="btn" data-action="cancel">Cancel</button><button class="btn" data-action="confirm-copy">Copy</button><button class="btn primary" data-action="confirm-move">Move</button></div>`,
+          split: `<h2>Split selected Pages into a Document</h2><p>The selected ${count} Page${count === 1 ? "" : "s"} move in their current relative order and keep their identities.</p><div class="field"><label>New Document title</label><input id="split-title" value="${escapeHtml(state.document.title)} — Split" /></div><div class="field"><label>Folder</label><input value="${escapeHtml(state.document.folder)}" disabled /></div><div class="modal-actions"><button class="btn" data-action="cancel">Cancel</button><button class="btn primary" data-action="confirm-split" ${count && count < state.pages.length ? "" : "disabled"}>Create Document</button></div>`,
+          merge: `<h2>Merge another Document here</h2><p>All Pages move into this Document with their identities and order intact. The emptied source Document moves to Trash.</p><div class="field"><label>Source Document</label><select><option>CS2103 — Tutorial 1 · 2 Pages</option><option>Loose notes · 4 Pages</option></select></div><div class="field"><label>Insertion point</label><select id="merge-position"><option value="${state.pages.length}">At the end</option><option value="0">At the beginning</option><option value="${Math.max(0, state.pages.findIndex((page) => page.id === state.activeId) + 1)}">After current Page</option></select></div><div class="modal-actions"><button class="btn" data-action="cancel">Cancel</button><button class="btn primary" data-action="confirm-merge">Merge Documents</button></div>`,
+        };
+        return `<div class="modal-backdrop"><div class="modal" role="dialog" aria-modal="true">${shells[state.modal]}</div></div>`;
+      }
+
+      function switcher() {
+        const key = currentVariant();
+        return `<nav class="switcher" aria-label="Prototype variants"><button data-action="previous-variant" aria-label="Previous variant">←</button><span class="switcher-label">${key} — ${variants[key]}</span><button data-action="next-variant" aria-label="Next variant">→</button></nav>`;
+      }
+
+      function statePanel() {
+        if (!state.showState) return "";
+        const visibleState = {
+          variant: currentVariant(),
+          document: state.document,
+          orderedPageIds: state.pages.map((page) => page.id),
+          scrollDirection: state.scrollDirection,
+          selectedIds: state.selectedIds,
+          Pages: state.pages,
+          Trash: state.trash,
+          undoStack: state.undo.map((entry) => entry.label),
+          redoStack: state.redo.map((entry) => entry.label),
+        };
+        return `<aside class="state-panel"><button class="btn" data-action="hide-state">Close</button><h2>Full prototype state</h2><p>This panel makes identity, order, Trash, and atomic undo units visible after every interaction.</p><pre>${escapeHtml(JSON.stringify(visibleState, null, 2))}</pre></aside>`;
+      }
+
+      function render() {
+        const key = currentVariant();
+        app.innerHTML = `
+          <div class="prototype-banner ${key === "C" ? "compact" : ""}">THROWAWAY PROTOTYPE</div>
+          ${key === "A" ? VariantA() : key === "B" ? VariantB() : VariantC()}
+          ${state.toast ? `<div class="toast">${escapeHtml(state.toast)}<button data-action="dismiss-toast">Dismiss</button></div>` : ""}
+          ${modal()}
+          ${statePanel()}
+          ${switcher()}`;
+      }
+
+      app.addEventListener("click", (event) => {
+        const toolButton = event.target.closest("[data-tool]");
+        if (toolButton) {
+          state.activeTool = toolButton.dataset.tool;
+          state.toast = `${toolButton.getAttribute("aria-label")} selected (visual prototype only)`;
+          render();
+          return;
+        }
+        const pageButton = event.target.closest("[data-page-id]");
+        if (pageButton) {
+          selectPage(pageButton.dataset.pageId, event.shiftKey || event.ctrlKey || event.metaKey);
+          return;
+        }
+        const action = event.target.closest("[data-action]")?.dataset.action;
+        const actions = {
+          blank: insertBlank,
+          duplicate: duplicateSelected,
+          earlier: () => moveSelected("earlier"),
+          later: () => moveSelected("later"),
+          delete: () => openModal("delete"),
+          replace: () => openModal("replace"),
+          transfer: () => openModal("transfer"),
+          split: () => openModal("split"),
+          merge: () => openModal("merge"),
+          cancel: () => { state.modal = null; render(); },
+          "confirm-delete": confirmDelete,
+          "confirm-replace": replacePage,
+          "confirm-copy": () => completeTransfer("Copy"),
+          "confirm-move": () => completeTransfer("Move"),
+          "confirm-split": completeSplit,
+          "confirm-merge": completeMerge,
+          undo,
+          redo,
+          "show-state": () => { state.showState = true; render(); },
+          "hide-state": () => { state.showState = false; render(); },
+          "toggle-sidebar": () => { state.cSidebarOpen = !state.cSidebarOpen; state.cMoreOpen = false; render(); },
+          "toggle-more": () => { state.cMoreOpen = !state.cMoreOpen; state.cSidebarOpen = false; render(); },
+          "change-scroll-direction": () => {
+            state.scrollDirection = state.scrollDirection === "vertical" ? "horizontal" : "vertical";
+            state.cMoreOpen = false;
+            state.toast = `Page navigation: ${state.scrollDirection === "vertical" ? "top to bottom" : "left to right"}`;
+            render();
+            requestAnimationFrame(() => app.querySelector(`[data-slide-id="${state.activeId}"]`)?.scrollIntoView({ block: "center", inline: "center" }));
+          },
+          library: () => { state.toast = "Would return to the Library"; render(); },
+          "dismiss-toast": () => { state.toast = ""; render(); },
+          "previous-variant": () => switchVariant(-1),
+          "next-variant": () => switchVariant(1),
+        };
+        actions[action]?.();
+      });
+
+      let scrollFrame = 0;
+      app.addEventListener("scroll", (event) => {
+        const flow = event.target.closest?.(".c-page-flow");
+        if (!flow || scrollFrame) return;
+        scrollFrame = requestAnimationFrame(() => {
+          scrollFrame = 0;
+          const flowRect = flow.getBoundingClientRect();
+          const center = state.scrollDirection === "vertical"
+            ? flowRect.top + flowRect.height / 2
+            : flowRect.left + flowRect.width / 2;
+          const slides = [...flow.querySelectorAll("[data-slide-id]")];
+          const nearest = slides.reduce((best, slide) => {
+            const rect = slide.getBoundingClientRect();
+            const slideCenter = state.scrollDirection === "vertical"
+              ? rect.top + rect.height / 2
+              : rect.left + rect.width / 2;
+            const distance = Math.abs(slideCenter - center);
+            return !best || distance < best.distance ? { slide, distance } : best;
+          }, null);
+          if (!nearest) return;
+          state.activeId = nearest.slide.dataset.slideId;
+          state.selectedIds = [state.activeId];
+          slides.forEach((slide) => slide.classList.toggle("current", slide === nearest.slide));
+          const index = state.pages.findIndex((page) => page.id === state.activeId);
+          const counter = app.querySelector("[data-current-page]");
+          if (counter) counter.textContent = `${index + 1} / ${state.pages.length} · ${state.scrollDirection === "vertical" ? "Top to bottom" : "Left to right"}`;
+        });
+      }, true);
+
+      window.addEventListener("keydown", (event) => {
+        const tag = event.target.tagName;
+        if (["INPUT", "TEXTAREA", "SELECT"].includes(tag) || event.target.isContentEditable) return;
+        if (event.key === "ArrowLeft") switchVariant(-1);
+        if (event.key === "ArrowRight") switchVariant(1);
+        if (event.key === "Escape" && state.modal) { state.modal = null; render(); }
+      });
+
+      render();
+    </script>
+  </body>
+</html>
